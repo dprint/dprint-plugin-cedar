@@ -22,7 +22,7 @@ pub fn format_text(_file_path: &Path, input_text: &str, config: &Configuration) 
   let formatted = if resolve_new_line_kind(input_text, config.new_line_kind) == "\n" {
     formatted
   } else {
-    formatted.replace('\n', "\r\n")
+    to_crlf_outside_strings(&formatted)
   };
 
   if formatted == input_text {
@@ -37,6 +37,41 @@ fn build_config(config: &Configuration) -> Config {
     line_width: config.line_width as usize,
     indent_width: config.indent_width as isize,
   }
+}
+
+/// Converts the newlines to CRLF, except the ones inside string literals.
+///
+/// A newline in a string is part of its value, and Cedar doesn't allow a
+/// carriage return in a string, so converting it would change the string and
+/// make the output fail to parse.
+fn to_crlf_outside_strings(text: &str) -> String {
+  let mut result = String::with_capacity(text.len() + text.len() / 16);
+  let mut in_string = false;
+  let mut in_comment = false;
+  let mut chars = text.chars().peekable();
+  while let Some(c) = chars.next() {
+    match c {
+      '\n' => {
+        if !in_string {
+          in_comment = false;
+          result.push('\r');
+        }
+      }
+      '"' if !in_comment => in_string = !in_string,
+      '\\' if in_string => {
+        result.push(c);
+        // keep an escaped character, such as \", as it is
+        if let Some(next) = chars.next() {
+          result.push(next);
+        }
+        continue;
+      }
+      '/' if !in_string && !in_comment && chars.peek() == Some(&'/') => in_comment = true,
+      _ => {}
+    }
+    result.push(c);
+  }
+  result
 }
 
 /// Builds a message with the whole error chain and the location of each label,

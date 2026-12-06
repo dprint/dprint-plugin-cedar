@@ -86,6 +86,18 @@ fn should_keep_newlines_in_strings_when_using_crlf() {
   assert_eq!(format_text(&file_path, &result, &config).unwrap(), None);
 }
 
+#[test]
+fn should_have_schema_defaults_matching_resolved_config() {
+  let schema: serde_json::Value = serde_json::from_str(include_str!("../deployment/schema.json")).unwrap();
+  let properties = schema["properties"].as_object().unwrap();
+  let config = serde_json::to_value(default_config()).unwrap();
+  let config = config.as_object().unwrap();
+  assert_eq!(properties.len(), config.len());
+  for (key, value) in config {
+    assert_eq!(&properties[key]["default"], value, "default of {key}");
+  }
+}
+
 fn default_config() -> Configuration {
   resolve_config(Default::default(), &GlobalConfiguration::default()).config
 }

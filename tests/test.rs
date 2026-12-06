@@ -66,6 +66,26 @@ fn should_use_crlf_when_configured() {
   assert_eq!(result.unwrap(), "permit (principal, action, resource);\r\n");
 }
 
+#[test]
+fn should_keep_newlines_in_strings_when_using_crlf() {
+  let mut config = default_config();
+  config.new_line_kind = NewLineKind::CarriageReturnLineFeed;
+  let file_path = PathBuf::from("./file.cedar");
+  let result = format_text(
+    &file_path,
+    "// say \"hi\nforbid(principal,action,resource)\nwhen { context.a == \"x\\\"\ny\" }; // \"\n",
+    &config,
+  )
+  .unwrap()
+  .unwrap();
+  assert_eq!(
+    result,
+    "// say \"hi\r\nforbid (principal, action, resource)\r\nwhen { context.a == \"x\\\"\ny\" }; // \"\r\n"
+  );
+  // the output must format again without a change
+  assert_eq!(format_text(&file_path, &result, &config).unwrap(), None);
+}
+
 fn default_config() -> Configuration {
   resolve_config(Default::default(), &GlobalConfiguration::default()).config
 }

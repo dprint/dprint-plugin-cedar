@@ -19,16 +19,16 @@ pub fn format_text(_file_path: &Path, input_text: &str, config: &Configuration) 
     .map_err(|err| FormatError::Cedar(build_error_message(&err, input_text)))?;
 
   // cedar-policy-formatter always outputs \n
-  let formatted = if resolve_new_line_kind(input_text, config.new_line_kind) == "\n" {
-    formatted
-  } else {
-    formatted.replace('\n', "\r\n")
-  };
+  if resolve_new_line_kind(input_text, config.new_line_kind) == "\n" {
+    return Ok(if formatted == input_text { None } else { Some(formatted) });
+  }
 
-  if formatted == input_text {
+  // compare before converting the newlines so that unchanged text isn't copied
+  let lines = split_at_newlines_outside_strings(&formatted);
+  if input_text.split("\r\n").eq(lines) {
     Ok(None)
   } else {
-    Ok(Some(formatted))
+    Ok(Some(to_crlf_outside_strings(&formatted)))
   }
 }
 
@@ -37,6 +37,55 @@ fn build_config(config: &Configuration) -> Config {
     line_width: config.line_width as usize,
     indent_width: config.indent_width as isize,
   }
+}
+
+/// Converts the newlines to CRLF, except the ones inside string literals.
+fn to_crlf_outside_strings(text: &str) -> String {
+  let mut lines = split_at_newlines_outside_strings(text);
+  let mut result = String::with_capacity(text.len() + text.len() / 16);
+  result.push_str(lines.next().unwrap_or_default());
+  for line in lines {
+    result.push_str("\r\n");
+    result.push_str(line);
+  }
+  result
+}
+
+/// Splits the text at the newlines that aren't inside string literals.
+///
+/// A newline in a string is part of its value, and Cedar doesn't allow a
+/// carriage return in a string, so converting it would change the string and
+/// make the output fail to parse.
+fn split_at_newlines_outside_strings(text: &str) -> impl Iterator<Item = &str> {
+  let bytes = text.as_bytes();
+  let mut line_start = 0;
+  let mut index = 0;
+  let mut in_string = false;
+  let mut in_comment = false;
+  let mut done = false;
+  std::iter::from_fn(move || {
+    if done {
+      return None;
+    }
+    while let Some(&byte) = bytes.get(index) {
+      index += 1;
+      match byte {
+        b'\n' if !in_string => {
+          in_comment = false;
+          let line = &text[line_start..index - 1];
+          line_start = index;
+          return Some(line);
+        }
+        b'"' if !in_comment => in_string = !in_string,
+        // keep an escaped character, such as \", as it is
+        b'\\' if in_string => index += 1,
+        b'/' if !in_string && !in_comment && bytes.get(index) == Some(&b'/') => in_comment = true,
+        _ => {}
+      }
+    }
+    done = true;
+    Some(&text[line_start..])
+  })
 }
 
 /// Builds a message with the whole error chain and the location of each label,

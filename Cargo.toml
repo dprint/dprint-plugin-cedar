@@ -24,7 +24,7 @@ panic = "abort"
 wasm = ["serde_json", "dprint-core/wasm"]
 
 [dependencies]
-cedar-policy-formatter = "4.15.0"
+cedar-policy-formatter = "4.16.0"
 dprint-core = { version = "0.80.8", default-features = false }
 miette = "7.6.0"
 serde = { version = "1.0.210", features = ["derive"] }
